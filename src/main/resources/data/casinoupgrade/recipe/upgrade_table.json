@@ -1,0 +1,6 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "key": { "g": "minecraft:gold_ingot", "e": "minecraft:emerald", "p": "#minecraft:planks" },
+  "pattern": ["geg", "ppp", "p p"],
+  "result": { "count": 1, "id": "casinoupgrade:upgrade_table" }
+}
