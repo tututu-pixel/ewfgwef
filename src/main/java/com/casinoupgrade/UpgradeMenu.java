@@ -1,5 +1,6 @@
 package com.casinoupgrade;
 
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.Container;
@@ -11,17 +12,19 @@ import net.minecraft.world.inventory.ContainerData;
 import net.minecraft.world.inventory.ContainerLevelAccess;
 import net.minecraft.world.inventory.SimpleContainerData;
 import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
 public class UpgradeMenu extends AbstractContainerMenu {
 	public static final int SPIN_TICKS = 80;
+	/** Кнопка 0 — крутить; кнопка 1 + id предмета — выбрать приз. */
 	public static final int SPIN_BUTTON = 0;
 	public static final int NONE = 0, WIN = 1, LOSE = 2;
 
-	private static final int TICKS_LEFT = 0, CHANCE = 1, ROLL = 2, RESULT = 3;
+	private static final int TICKS_LEFT = 0, CHANCE = 1, ROLL = 2, RESULT = 3, TARGET = 4;
 
-	private final Container input = new SimpleContainer(2);
-	private final ContainerData data = new SimpleContainerData(4);
+	private final Container input = new SimpleContainer(1);
+	private final ContainerData data = new SimpleContainerData(5);
 	private final ContainerLevelAccess access;
 	private final Player player;
 	private long spinEnd;
@@ -36,28 +39,11 @@ public class UpgradeMenu extends AbstractContainerMenu {
 		this.access = access;
 		this.player = inventory.player;
 
-		// 0 — предмет на кону
-		addSlot(new Slot(input, 0, 20, 38) {
+		// ставка: любой предмет, вся стопка
+		addSlot(new Slot(input, 0, 20, 58) {
 			@Override
 			public boolean mayPlace(ItemStack stack) {
-				return !isSpinning() && Upgrades.find(stack) != null;
-			}
-
-			@Override
-			public boolean mayPickup(Player p) {
-				return !isSpinning();
-			}
-
-			@Override
-			public int getMaxStackSize() {
-				return 1;
-			}
-		});
-		// 1 — фишки (ставка)
-		addSlot(new Slot(input, 1, 20, 74) {
-			@Override
-			public boolean mayPlace(ItemStack stack) {
-				return !isSpinning() && Upgrades.chipBonus(stack) > 0;
+				return !isSpinning() && Upgrades.betValue(stack) > 0;
 			}
 
 			@Override
@@ -68,6 +54,12 @@ public class UpgradeMenu extends AbstractContainerMenu {
 
 		addStandardInventorySlots(inventory, 8, 140);
 		addDataSlots(data);
+	}
+
+	/** Выбранный приз или null. */
+	public Item target() {
+		int id = data.get(TARGET);
+		return id <= 0 ? null : BuiltInRegistries.ITEM.byId(id);
 	}
 
 	public boolean isSpinning() {
@@ -88,22 +80,28 @@ public class UpgradeMenu extends AbstractContainerMenu {
 
 	/** Во время прокрутки — зафиксированный шанс, иначе предварительный. */
 	public int shownChance() {
-		// пока крутится и пока показан итог, зелёная зона соответствует этой прокрутке
 		if (isSpinning() || data.get(RESULT) != NONE) return data.get(CHANCE);
-		Upgrades.Upgrade upgrade = Upgrades.find(input.getItem(0));
-		if (upgrade == null) return 0;
-		return Upgrades.chance(upgrade.baseChance(), input.getItem(1));
+		Item target = target();
+		return target == null ? 0 : Upgrades.chance(input.getItem(0), target);
 	}
 
 	@Override
 	public boolean clickMenuButton(Player clicker, int buttonId) {
-		if (buttonId != SPIN_BUTTON || isSpinning()) return false;
-		Upgrades.Upgrade upgrade = Upgrades.find(input.getItem(0));
-		if (upgrade == null) return false;
+		if (isSpinning()) return false;
 
-		ItemStack chips = input.getItem(1);
-		int chance = Upgrades.chance(upgrade.baseChance(), chips);
-		chips.shrink(Upgrades.chipsUsed(upgrade.baseChance(), chips));
+		if (buttonId != SPIN_BUTTON) {
+			Item chosen = BuiltInRegistries.ITEM.byId(buttonId - 1);
+			if (Upgrades.price(chosen) <= 0) return false;
+			data.set(TARGET, buttonId - 1);
+			data.set(RESULT, NONE);
+			broadcastChanges();
+			return true;
+		}
+
+		Item target = target();
+		if (target == null) return false;
+		int chance = Upgrades.chance(input.getItem(0), target);
+		if (chance <= 0) return false;
 
 		data.set(CHANCE, chance);
 		data.set(ROLL, clicker.getRandom().nextInt(100)); // решает только сервер
@@ -133,13 +131,11 @@ public class UpgradeMenu extends AbstractContainerMenu {
 
 	private void finish() {
 		data.set(TICKS_LEFT, 0);
-		ItemStack stake = input.getItem(0);
-		Upgrades.Upgrade upgrade = Upgrades.find(stake);
-		if (upgrade == null) return;
+		Item target = target();
+		if (input.getItem(0).isEmpty() || target == null) return;
 
 		boolean won = data.get(ROLL) < data.get(CHANCE);
-		// transmuteCopy сохраняет чары, имя и износ
-		input.setItem(0, won ? stake.transmuteCopy(upgrade.result()) : ItemStack.EMPTY);
+		input.setItem(0, won ? new ItemStack(target) : ItemStack.EMPTY);
 		data.set(RESULT, won ? WIN : LOSE);
 		resultEnd = player.level().getGameTime() + 60;
 
@@ -155,14 +151,10 @@ public class UpgradeMenu extends AbstractContainerMenu {
 		ItemStack stack = slot.getItem();
 		ItemStack original = stack.copy();
 
-		if (index < 2) {
-			if (!moveItemStackTo(stack, 2, slots.size(), true)) return ItemStack.EMPTY;
-		} else {
-			boolean moved = false;
-			// алмаз и золото могут быть и фишкой, и ставкой: сначала в фишки
-			if (Upgrades.chipBonus(stack) > 0) moved = moveItemStackTo(stack, 1, 2, false);
-			if (!moved && Upgrades.find(stack) != null) moved = moveItemStackTo(stack, 0, 1, false);
-			if (!moved) return ItemStack.EMPTY;
+		if (index == 0) {
+			if (!moveItemStackTo(stack, 1, slots.size(), true)) return ItemStack.EMPTY;
+		} else if (Upgrades.betValue(stack) <= 0 || !moveItemStackTo(stack, 0, 1, false)) {
+			return ItemStack.EMPTY;
 		}
 
 		if (stack.isEmpty()) slot.setByPlayer(ItemStack.EMPTY);

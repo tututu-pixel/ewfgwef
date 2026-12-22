@@ -1,9 +1,11 @@
 {
   "block.casinoupgrade.upgrade_table": "Апгрейд-стол",
   "casinoupgrade.spin": "КРУТИТЬ",
-  "casinoupgrade.item": "Предмет",
-  "casinoupgrade.chips": "Фишки",
+  "casinoupgrade.item": "Ставка",
   "casinoupgrade.prize": "Приз",
   "casinoupgrade.win": "ВЫИГРЫШ",
-  "casinoupgrade.lose": "СГОРЕЛО"
+  "casinoupgrade.lose": "СГОРЕЛО",
+  "casinoupgrade.search": "Поиск...",
+  "casinoupgrade.choose": "Выберите приз →",
+  "casinoupgrade.too_cheap": "Ставка слишком мала"
 }

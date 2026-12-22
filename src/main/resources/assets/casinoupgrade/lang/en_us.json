@@ -1,9 +1,11 @@
 {
   "block.casinoupgrade.upgrade_table": "Upgrade Table",
   "casinoupgrade.spin": "SPIN",
-  "casinoupgrade.item": "Item",
-  "casinoupgrade.chips": "Chips",
+  "casinoupgrade.item": "Bet",
   "casinoupgrade.prize": "Prize",
   "casinoupgrade.win": "WIN",
-  "casinoupgrade.lose": "BURNED"
+  "casinoupgrade.lose": "BURNED",
+  "casinoupgrade.search": "Search...",
+  "casinoupgrade.choose": "Pick a prize →",
+  "casinoupgrade.too_cheap": "Bet is too small"
 }
